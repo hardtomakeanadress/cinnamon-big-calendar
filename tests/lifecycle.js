@@ -58,6 +58,17 @@ await test('system settings changes refresh only automatic choices and disconnec
     d.weekStartSetting='auto';d.eventTimeFormat='auto';
     callbacks.get('changed::first-day-of-week')();callbacks.get('changed::clock-use-24h')();equal([renders,reads],[2,1]);
 });
+await test('a system text-size change redraws once per burst and stops on removal',async({d,stub})=>{
+    let callback=null,renders=0,disconnected=[];
+    stub.gi.Clutter.Settings.get_default=()=>({font_dpi:96*1024,disconnect:id=>disconnected.push(id),
+        connect:(name,cb)=>{equal(name,'notify::font-dpi');callback=cb;return 77;}});
+    d._interfaceSettings={connect:()=>1,disconnect(){}};d._render=()=>renders++;
+    d._watchSystemSettings();assert(callback,'text size is not watched');
+    for(let i=0;i<20;i++)callback();
+    equal(renders,0,'redrawn before the toolkit has the new size');await delay(30);equal(renders,1);
+    callback();d.on_desklet_removed();equal(disconnected,[77]);await delay(30);equal(renders,1,'redrawn after removal');
+    callback();await delay(30);equal(renders,1,'late notification redrew a removed desklet');
+});
 await test('turning events off cancels queries, timers and cached events',async({d})=>{
     let closed=0;d._feed={destroy(){closed++;}};d._startEventTimer();const id=d._eventTimer;
     d._eventIndex={old:[1]};d.showEvents=false;d._openOrCloseFeed();

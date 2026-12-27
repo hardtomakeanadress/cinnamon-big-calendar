@@ -28,7 +28,7 @@ export class Actor {
     get_preferred_width() {return [0, this.parent ? String(this.text||'').length*8 : 500];}
 }
 export function fixture({fastTimers=false}={}) {
-    const ids=new Set(), tracked=new Set(), logs=[], removed=[];
+    const ids=new Set(), tracked=new Set(), logs=[], removed=[], shell={};
     const main={settingsManager:{uuids:{},unregister:(u,i)=>removed.push([u,i])},
         layoutManager:{isTrackingChrome:a=>tracked.has(a),addChrome:a=>tracked.add(a),untrackChrome:a=>tracked.delete(a)}};
     const add=(ms,cb)=>{const id=GLib.timeout_add(GLib.PRIORITY_DEFAULT,fastTimers?5:ms,cb);ids.add(id);return id;};
@@ -36,7 +36,7 @@ export function fixture({fastTimers=false}={}) {
         Clutter:{Settings:{get_default:()=>({font_dpi:96*1024})}},Pango:{EllipsizeMode:{END:1}},Cinnamon:{util_get_week_start:()=>1}},
         mainloop:{timeout_add:add,timeout_add_seconds:(s,cb)=>add(s*1000,cb),source_remove:id=>GLib.source_remove(id)},
         gettext:{bindtextdomain(){},dgettext:(_,s)=>s},ui:{tooltips:{},settings:{},main,desklet:{Desklet:class{_untrackMouse(){tracked.delete(this.actor);}}}}};
-    const Klass=new Function('imports','global','logError',read(root.get_child('desklet.js'))+'\nreturn BigCalendarDesklet;')(stub,{},e=>logs.push(e));
+    const Klass=new Function('imports','global','logError',read(root.get_child('desklet.js'))+'\nreturn BigCalendarDesklet;')(stub,shell,e=>logs.push(e));
     const d=Object.create(Klass.prototype);
     const schema=JSON.parse(read(root.get_child('settings-schema.json')));
     for (const [,key,prop] of read(root.get_child('desklet.js')).matchAll(/s.bind\("([^"]+)", "([^"]+)"/g))d[prop]=schema[key].default;
@@ -49,6 +49,6 @@ export function fixture({fastTimers=false}={}) {
         _titleTip:{set_text(t){this.text=t;},destroy(){this.destroyed=true;}},
         _dayTip:{hide(){},setSurface(){},watch(){},destroy(){this.destroyed=true;}},
         setContent(a){this.content=a;},setHeader(){}});
-    return {d,stub,ids,tracked,logs,main,removed,cleanup(){for(const id of ids)if(GLib.MainContext.default().find_source_by_id(id))GLib.source_remove(id);}};
+    return {d,stub,shell,ids,tracked,logs,main,removed,cleanup(){for(const id of ids)if(GLib.MainContext.default().find_source_by_id(id))GLib.source_remove(id);}};
 }
 export const delay = ms => new Promise(resolve=>GLib.timeout_add(GLib.PRIORITY_DEFAULT,ms,()=>{resolve();return GLib.SOURCE_REMOVE;}));

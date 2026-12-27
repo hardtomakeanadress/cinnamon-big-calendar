@@ -295,10 +295,11 @@ These are real and worth knowing before you rely on the desklet.
   There is no separate per-calendar selection in the desklet; `show-events`
   hides all events.
 - **Some recurrence formats remain unsupported.** Expansion uses one RRULE;
-  RDATE-only schedules and multiple RRULEs are not fully supported. A safety
-  cap of 5,000 recurrence steps can also omit occurrences of very old or
-  high-frequency series. The audit fixes timezone exclusions and moved
-  exceptions, but does not replace the recurrence engine.
+  RDATE-only schedules and multiple RRULEs are not fully supported. Expansion
+  starts near the visible month, so the age of a series does not matter, with
+  one exception: a series limited to a number of occurrences is counted from
+  its start. A safety cap of 5,000 steps can therefore still omit late
+  occurrences of such a series, or of one repeating every few minutes.
 - **A day shows fewer dots than `event-max` when they will not fit.** The dots
   scale with the text size and the cell is only so wide, so the desklet
   caps the row at what actually fits and counts the rest into the `+N` label —
@@ -403,6 +404,12 @@ installation. Abrupt termination between file renames can still require restorin
 the retained `.previous` directory manually. Successful installs/builds prune older
 backups only after replacement succeeds; failed runs retain recovery material.
 
+The recovery copy is `~/.local/share/cinnamon/.bigCalendar@adis.stage.XXXXXX.previous`,
+beside the desklets folder rather than in it. Cinnamon lists every folder in there
+that has a `metadata.json`, hidden or not, so a copy kept there appears as a second
+Big Calendar, and uninstalling that one deletes the real desklet and its settings.
+Installing or uninstalling clears away any copy an earlier version left there.
+
 ### Reloading while you work
 
 `./deploy.sh` reloads the desklet without restarting Cinnamon. Note for anyone
@@ -465,7 +472,8 @@ So `_trackMouse()` holds the region only while nothing is over the desklet, and
 given that what it races is someone moving a window and then clicking in it. A
 `DESKTOP` or `DOCK` window does not count as being over it: the desktop sits
 below the desklet and covers the whole screen, and a dock has its own claim on
-the region.
+the region. Neither does a window hidden by Show Desktop, which is not
+minimized, so `showing_on_its_workspace()` is the question to ask about it.
 
 Holding the region is necessary but not sufficient, because something else can
 be lying on top of the desklet and taking the events first. Cinnamon flashes a

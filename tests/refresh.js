@@ -112,7 +112,7 @@ const stubImports={
     gettext:{bindtextdomain(){},dgettext(d,t){return t;}},
     ui:{tooltips:{},desklet:{Desklet:class {}},settings:{},main:{}}
 };
-const DeskletClass=new Function('imports','logError',source+'\nreturn BigCalendarDesklet;')(stubImports,()=>{});
+const DeskletClass=new Function('imports','global','logError',source+'\nreturn BigCalendarDesklet;')(stubImports,{},()=>{});
 function desklet(feed) {
     const d=Object.create(DeskletClass.prototype);
     Object.assign(d,{_feed:feed,_destroyed:false,showEvents:true,_fetchToken:0,_refreshTask:null,_refreshQueued:false,_refreshForce:false,
@@ -185,13 +185,20 @@ await test('failed module loading does not arm a timer that dereferences null', 
     d._startDayTimer();
     assert(d._dayTimer===0, 'failed bootstrap armed a day timer');
 });
-await test('smooth touchpad events accumulate while horizontal scrolling propagates', async () => {
-    const d=desklet(null);d.mouseWheelNavigation=true;const moved=[];d._shiftMonth=n=>moved.push(n);
-    const event={get_scroll_direction:()=>2,get_scroll_delta:()=>[0,0.4]};
-    d._onScroll(event);d._onScroll(event);assert(moved.length===0,'touchpad too sensitive');
-    d._onScroll(event);assert(moved.join(',')==='1','touchpad did not navigate');
-    assert(d._onScroll({get_scroll_direction:()=>2,get_scroll_delta:()=>[1,0]})===0,'horizontal scroll swallowed');
-    d.mouseWheelNavigation=false;assert(d._onScroll(event)===0,'disabled navigation consumed scroll');
+await test('one wheel notch moves one month although it arrives as two events', async () => {
+    // Muffin reports a notch as a smooth event and as a discrete one, and a
+    // touchpad as many smooth events with a discrete one per completed step.
+    const d=desklet(null);d.mouseWheelNavigation=true;const moves=[];d._shiftMonth=n=>moves.push(n);
+    const smooth=dy=>({get_scroll_direction:()=>2,get_scroll_delta:()=>[0,dy]}),discrete=way=>({get_scroll_direction:()=>way});
+    d._onScroll(smooth(1));assert(d._onScroll(discrete(1))===1,'notch not consumed');
+    assert(JSON.stringify(moves)==='[1]','notch down moved '+moves.length+' months');
+    d._onScroll(smooth(-1));d._onScroll(discrete(0));
+    assert(JSON.stringify(moves)==='[1,-1]','notch up moved wrongly: '+moves);
+    for(let i=0;i<5;i++)d._onScroll(smooth(0.2));d._onScroll(discrete(1));
+    assert(JSON.stringify(moves)==='[1,-1,1]','touchpad step moved wrongly: '+moves);
+    assert(d._onScroll(discrete(3))===0,'horizontal scroll swallowed');
+    d.mouseWheelNavigation=false;assert(d._onScroll(discrete(1))===0,'disabled navigation consumed scroll');
+    assert(moves.length===3,'disabled navigation moved the month');
 });
 await test('a burst of cache notifications schedules just one update', async () => {
     const d=desklet(null);let callbacks=[],reads=0;
@@ -210,7 +217,7 @@ await test('hidden event count appears when event-max is below available dot spa
     }
     stubImports.gi.St={}; // St is captured at load, so load the renderer afresh.
     stubImports.gi.St={BoxLayout:Actor,Bin:Actor,Label:Actor};
-    const Klass=new Function('imports','logError',source+'\nreturn BigCalendarDesklet;')(stubImports,()=>{});
+    const Klass=new Function('imports','global','logError',source+'\nreturn BigCalendarDesklet;')(stubImports,{},()=>{});
     const d=Object.create(Klass.prototype);
     d.eventStyle='dots';d.eventMax=1;d._entriesFor=()=>Array.from({length:3},()=>({event:{color:'#fff; padding:999px'}}));
     d._emToPx=em=>Math.round(em*20);d._moreLabelWidth=()=>15;

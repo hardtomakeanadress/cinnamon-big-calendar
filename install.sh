@@ -20,6 +20,12 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST="${XDG_DATA_HOME:-$HOME/.local/share}/cinnamon/desklets/$UUID"
 LOCALE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/locale"
 
+# Where an install is put together and the previous one is kept. Beside the
+# desklets folder and not in it: Cinnamon's Desklets settings list every folder
+# in there that has a metadata.json, hidden or not. A copy kept there shows up
+# as a second Big Calendar, and uninstalling that row deletes the real one.
+WORK_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/cinnamon"
+
 # Where an install lands on the desktop the first time. Cinnamon remembers
 # wherever the user drags it afterwards and we never move it again.
 FIRST_X=400
@@ -302,10 +308,18 @@ install_translations() {
 
 # --- Install --------------------------------------------------------------
 
+# Remove every retained copy except $1, including the ones earlier versions of
+# this installer left in the desklets folder. Never touches anything else.
+prune_backups() {
+    local old
+    for old in "$WORK_DIR/.$UUID.stage."??????.previous "$(dirname "$DEST")/.$UUID.stage."??????.previous; do
+        [[ "$old" == "${1:-}" || ! -d "$old" || -L "$old" ]] || rm -rf -- "$old"
+    done
+}
+
 # Stage a complete install on the same filesystem. Keep the previous copy.
 stage_install() {
-    local parent stage backup f
-    parent=$(dirname "$DEST")
+    local stage backup f
     [[ ! -L "$DEST" ]] || die "refusing to replace a symlink: $DEST"
     for f in desklet.js metadata.json settings-schema.json settingsWidgets.py stylesheet.css icon.png LICENSE \
         lib/calendarUtils.js lib/eventIndex.js lib/calendarSource.js; do
@@ -318,8 +332,8 @@ if json.loads((src / "metadata.json").read_text())["uuid"] != sys.argv[2]:
     raise SystemExit("metadata UUID mismatch")
 json.loads((src / "settings-schema.json").read_text())
 PYEOF
-    mkdir -p "$parent"
-    stage=$(mktemp -d "$parent/.$UUID.stage.XXXXXX")
+    mkdir -p "$(dirname "$DEST")"
+    stage=$(mktemp -d "$WORK_DIR/.$UUID.stage.XXXXXX")
     backup="$stage.previous"
     INSTALL_STAGE=$stage
     INSTALL_BACKUP=$backup
@@ -413,14 +427,9 @@ do_install() {
             "$BOLD" "$OFF"
     fi
 
-    # Keep one recovery copy, only pruning older successful installations once
-    # this installation is complete. Never remove unrelated directories.
-    if [[ -d "$INSTALL_BACKUP" ]]; then
-        local old
-        for old in "$(dirname "$DEST")/.$UUID.stage."??????.previous; do
-            [[ "$old" == "$INSTALL_BACKUP" || ! -d "$old" || -L "$old" ]] || rm -rf -- "$old"
-        done
-    fi
+    # Keep one recovery copy, only pruning older ones once this installation
+    # is complete.
+    prune_backups "$INSTALL_BACKUP"
 
     # A few words about what was just installed, since "installer ran a script"
     # is a reasonable thing to want reassurance about.
@@ -441,6 +450,7 @@ do_uninstall() {
     else
         note "nothing installed at $DEST"
     fi
+    prune_backups
 
     local mo
     for mo in "$LOCALE_DIR"/*/LC_MESSAGES/"$UUID.mo"; do

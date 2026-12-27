@@ -81,6 +81,18 @@ test('font metrics follow DPI and measurement errors degrade safely',({d,stub})=
     stub.gi.Clutter.Settings.get_default=()=>{throw new Error('no display');};equal(d._fontDpi(),96);
     equal(d._naturalWidth({get_preferred_width(){throw new Error('no theme');}}),0);
 });
+test('at 2x interface scale the hidden count and cell contents keep their proportions',({d,stub,shell})=>{
+    // St multiplies every CSS px by the interface scale, while widths set from
+    // JS are already in screen pixels and the font DPI already carries the scale.
+    const measure=()=>({font:parseFloat(/font-size: ([\d.]+)px/.exec(d._moreLabel(2).style)[1]),
+        cell:d._cellWidth(),room:d._cellContentWidth(),dots:d._dotsThatFit(d._cellContentWidth(),d._emToPx(0.45))});
+    for(const grid of [false,true]){
+        d.showGridLines=grid;shell.ui_scale=1;stub.gi.Clutter.Settings.get_default=()=>({font_dpi:96*1024});const one=measure();
+        shell.ui_scale=2;stub.gi.Clutter.Settings.get_default=()=>({font_dpi:192*1024});const two=measure();
+        assert(Math.abs(two.font*2-one.font*2)<=1,'"+N" is '+two.font*2+' screen px, expected about '+one.font*2);
+        equal(two.cell-two.room,2*(one.cell-one.room),'padding not scaled');equal(two.dots,one.dots,'dot count changed');
+    }
+});
 test('navigation persists the view and refreshes once; invalid saved views are ignored',({d})=>{
     let saved='2025-11',renders=0,reads=0;
     d.settings={isReady:true,getValue:()=>saved,setValue:(key,value)=>saved=value};d.startOnToday=false;

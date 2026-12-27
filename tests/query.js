@@ -22,6 +22,21 @@ await test('real openAll connects, merges and replaces dead entries without leak
     }finally{f.destroy();ECal.Client.connect=oldConnect;ECal.Client.connect_finish=oldFinish;}
     assert(clients.every(c=>c.signals.size===0),'handlers leaked');
 });
+await test('a calendar that cannot be opened is reported once until it recovers',async()=>{
+    const oldConnect=ECal.Client.connect,oldFinish=ECal.Client.connect_finish;
+    const errors=[];const f=new CalendarFeed(null,e=>errors.push(e.message));let reason='offline';
+    ECal.Client.connect=(s,type,wait,cancel,cb)=>{if(s.get_uid()==='work'&&reason)throw new Error(reason);cb(null,client());};
+    ECal.Client.connect_finish=result=>result;
+    const registry={list_sources:()=>['home','work'].map(source),check_enabled:()=>true};
+    try{
+        for(let i=0;i<3;i++)await f._openAll(registry);
+        equal(errors.length,1,'failure hidden or repeated');assert(errors[0].includes('work')&&errors[0].includes('offline'),errors[0]);
+        reason='login expired';await f._openAll(registry);equal(errors.length,2,'new reason not reported');
+        reason='';await f._openAll(registry);equal(f.calendars.map(c=>c.uid),['home','work']);equal(errors.length,2);
+        f._entries.find(e=>e.uid==='work').dead=true;reason='login expired';await f._openAll(registry);
+        equal(errors.length,3,'failure after a recovery not reported');
+    }finally{f.destroy();ECal.Client.connect=oldConnect;ECal.Client.connect_finish=oldFinish;}
+});
 function component(uid,...lines){return ECal.Component.new_from_string(['BEGIN:VEVENT','UID:'+uid,'SUMMARY:'+uid,...lines,'END:VEVENT'].join('\r\n'));}
 await test('query fetches recurrence families two at a time and applies moved exceptions',async()=>{
     const masters=['a','b','c'].map(uid=>component(uid,'DTSTART:20261001T090000Z','DTEND:20261001T100000Z','RRULE:FREQ=DAILY;COUNT=3'));

@@ -77,9 +77,23 @@ else:
         for number in range(3):
             (self.dest/'desklet.js').write_text(f'old {number}')
             self.run_script('install.sh')
-            backups=list(self.dest.parent.glob('.*.previous'))
+            backups=list(self.dest.parent.parent.glob('.*.previous'))
             self.assertEqual(len(backups),1)
             self.assertEqual((backups[0]/'desklet.js').read_text(),f'old {number}')
+    def test_nothing_but_the_desklet_is_left_where_cinnamon_lists_desklets(self):
+        # Cinnamon lists every folder there with a metadata.json, hidden or not,
+        # and removing the duplicate row deletes the real desklet by its UUID.
+        folder=self.dest.parent;legacy=folder/f'.{UUID}.stage.oEJgeN.previous'
+        def leave_legacy():
+            legacy.mkdir();(legacy/'metadata.json').write_text(json.dumps({'uuid':UUID}))
+        (folder/'other@someone').mkdir();leave_legacy()
+        self.run_script('install.sh')
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),[UUID,'other@someone'])
+        self.run_script('deploy.sh','--disable')
+        self.assertEqual([p.name for p in folder.iterdir()],['other@someone'])
+        self.assertEqual(list(folder.parent.glob('.*')),[],'uninstall left a recovery copy')
+        leave_legacy();self.run_script('install.sh')
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),[UUID,'other@someone'])
     def test_repeated_spices_build_keeps_one_backup_and_failure_preserves_build(self):
         for _ in range(3):self.run_script('tools/make-spice.sh')
         backups=list((self.repo/'dist/spice').glob('.build.*.previous'))
@@ -174,7 +188,7 @@ exec /usr/bin/mv "$@"
     def test_success_replaces_library_and_keeps_extra_files_and_backup(self):
         self.run_script('install.sh');self.assertEqual((self.dest/'desklet.js').read_bytes(),(ROOT/'desklet.js').read_bytes())
         self.assertFalse((self.dest/'lib/old.js').exists());self.assertEqual((self.dest/'custom.txt').read_text(),'keep me')
-        backups=list(self.dest.parent.glob('.*.previous'));self.assertEqual(len(backups),1)
+        backups=list(self.dest.parent.parent.glob('.*.previous'));self.assertEqual(len(backups),1)
         self.assertEqual((backups[0]/'desklet.js').read_text(),'old code')
         self.assertEqual((self.dest/'settingsWidgets.py').read_bytes(),(ROOT/'settingsWidgets.py').read_bytes())
     def test_bad_desklet_list_never_written_or_uninstalled(self):

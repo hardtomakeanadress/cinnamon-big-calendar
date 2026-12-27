@@ -1,3 +1,26 @@
+BIG CALENDAR — AUDIT AND FIXES — 27 DECEMBER 2026
+
+Audited at df73ad3 against Cinnamon 6.6.9 and the Muffin 6.6.3 source. Each
+defect below has a regression test that failed before its fix.
+
+- Show Desktop left the desklet ignoring the mouse. It hides windows without
+  minimizing them, and _windowOverlaps() only asked about minimized.
+- One wheel notch moved two months. Muffin sends a smooth and a discrete event
+  per notch and both were acted on, since 0969c5e. The discrete event also
+  covers touchpads. The old test assumed touchpads send smooth events only; it
+  is replaced by one that sends what Muffin sends.
+- Installer recovery copies were kept in the desklets folder, where Cinnamon
+  listed them as a second Big Calendar. They now sit beside that folder.
+- Daily series more than 5,000 occurrences old were missing. Expansion now
+  starts near the visible month, except for rules with COUNT.
+- At 2x interface scale the "+N" label was twice its size and cell padding was
+  counted at half. Tested by calculation; not seen on a 2x display.
+- Cell widths did not follow a change of system text size until a later redraw.
+- A calendar that could not be opened left no trace. It is now logged by name,
+  once per distinct reason.
+
+--------------------------------------------------------------------------
+
 BIG CALENDAR — RE-AUDIT — 14 NOVEMBER 2026
 
 Reviewed runtime source at 8230ea7, the existing regression coverage, packaging,

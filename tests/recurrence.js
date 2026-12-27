@@ -272,6 +272,57 @@ test("floating recurrence stays at local wall time across DST", () => {
     assertEqual(events.map(e=>new Date(e.start).getHours()),[9,9,9,9,9],"local 09:00");
 });
 
+test("a daily series older than the step limit is still drawn", () => {
+    // 5,000 daily steps from 2012 end in 2025: every later month was empty.
+    const window = [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1)];
+    assertEqual(daysOf(["DTSTART:20120101T080000Z", "DTEND:20120101T083000Z",
+        "RRULE:FREQ=DAILY"], ...window).length, 31, "every day of December");
+    assertEqual(daysOf(["DTSTART:20120101T080000Z", "DTEND:20120101T083000Z",
+        "RRULE:FREQ=DAILY;UNTIL=20261210T080000Z"], ...window).length, 10, "stops at UNTIL");
+    assertEqual(daysOf(["DTSTART:20120101T080000Z", "DTEND:20120101T083000Z",
+        "RRULE:FREQ=DAILY;UNTIL=20200101T080000Z"], ...window), [], "ended long ago");
+});
+
+test("skipping to the window gives the dates full expansion gives", () => {
+    // The oracle walks every step from DTSTART with libical and no skipping.
+    // Short enough histories that the step limit never comes into it.
+    const starts = ["20240131T233000", "20240229T080000", "20250106T080000"];
+    const rules = ["DAILY", "DAILY;INTERVAL=3", "WEEKLY", "WEEKLY;INTERVAL=2;BYDAY=MO,TH",
+        "WEEKLY;INTERVAL=3;WKST=SU;BYDAY=SU,SA", "MONTHLY", "MONTHLY;BYDAY=-1FR", "MONTHLY;INTERVAL=5",
+        "MONTHLY;BYMONTHDAY=31", "MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1", "YEARLY",
+        "YEARLY;INTERVAL=2", "YEARLY;BYMONTH=3;BYDAY=2SU", "DAILY;COUNT=700",
+        "WEEKLY;UNTIL=20261020T000000Z"];
+    const forms = [
+        ["DTSTART:", "Z", "PT1H"], ["DTSTART;TZID=Europe/Bucharest:", "", "PT1H"],
+        ["DTSTART;TZID=America/New_York:", "", "PT36H"], ["DTSTART:", "", "PT1H"],
+        ["DTSTART;VALUE=DATE:", null, "P5D"]
+    ];
+    const windows = [[2026, 1], [2026, 2], [2026, 9], [2028, 1]]
+        .map(([y, m]) => [Date.UTC(y, m, 1), Date.UTC(y, m + 1, 1)]);
+    let compared = 0;
+    for (const start of starts) for (const rule of rules) for (const [name, suffix, length] of forms) {
+        const lines = [name + (suffix === null ? start.slice(0, 8) : start + suffix),
+            "DURATION:" + length, "RRULE:FREQ=" + rule];
+        // A window opening at DTSTART leaves nothing to skip, so this is the
+        // plain walk; the later windows are cut out of it.
+        const all = feed._toEvents(component(...lines), ENTRY,
+            Date.UTC(2024, 0, 1), Date.UTC(2029, 0, 1), new Map());
+        for (const [from, to] of windows) {
+            const expected = all.filter(e => e.start < to && e.end > from).map(e => e.start);
+            const actual = feed._toEvents(component(...lines), ENTRY, from, to, new Map()).map(e => e.start);
+            assertEqual(actual, expected, lines.join(" ") + " from " + new Date(from).toISOString());
+            compared += expected.length;
+        }
+    }
+    if (compared < 1000) throw new Error("only " + compared + " occurrences compared");
+});
+
+test("an occurrence that began before the window is not skipped", () => {
+    // Ten days long, so the one covering the window starts well outside it.
+    assertEqual(daysOf(["DTSTART:20150101T080000Z", "DURATION:P10D", "RRULE:FREQ=MONTHLY"],
+        Date.UTC(2026, 11, 9), Date.UTC(2026, 11, 10)), ["2026-12-01"], "still running");
+});
+
 print("");
 print("  Big Calendar desklet -- recurrence tests");
 print("  " + "=".repeat(46));

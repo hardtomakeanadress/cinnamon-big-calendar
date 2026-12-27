@@ -17,7 +17,10 @@ const stub={gi:{GLib,Meta:{WindowType:{DESKTOP:1,DOCK:2}}},mainloop:{},
     desklet:{Desklet:class{_untrackMouse(){tracked.delete(this.actor);}}}}};
 const [DeskletClass,Tip]=new Function('imports','global','logError',source+'\nreturn [BigCalendarDesklet,DayTooltip];')(stub,nativeGlobal,()=>{});
 function actor(x=100,y=100,w=500,h=400){return {get_transformed_position:()=>[x,y],get_transformed_size:()=>[w,h]};}
-function windowAt(x,y,w,h,options={}){return {meta_window:{minimized:!!options.minimized,get_window_type:()=>options.type||0,
+function windowAt(x,y,w,h,options={}){return {meta_window:{minimized:!!options.minimized,
+    // Muffin's answer: false when minimised, and false while Show Desktop hides it.
+    showing_on_its_workspace:()=>!options.minimized&&!options.hiddenByShowDesktop,
+    is_override_redirect:()=>!!options.menu,get_window_type:()=>options.type||0,
     is_on_all_workspaces:()=>!!options.sticky,get_workspace:()=>options.workspace||workspace,get_frame_rect:()=>({x,y,width:w,height:h})}};}
 function desklet(){const d=Object.create(DeskletClass.prototype);d.actor=actor();return d;}
 function assert(v,m){if(!v)throw new Error(m);}
@@ -31,6 +34,17 @@ test('minimized and other-workspace windows do not disable the desklet',()=>{
     const d=desklet();windows=[windowAt(100,100,500,400,{minimized:true}),windowAt(100,100,500,400,{workspace:{}})];
     assert(!d._windowOverlaps(),'invisible window interfered');
     windows.push(windowAt(100,100,500,400,{workspace:{},sticky:true}));assert(d._windowOverlaps(),'sticky window not protected');
+});
+test('Show Desktop hands input back to the desklet although nothing is minimized',()=>{
+    const d=desklet(),win=windowAt(0,0,1920,1040);windows=[win];
+    d._syncInputRegion();assert(tracked.size===0,'visible window lost its input');
+    windows=[windowAt(0,0,1920,1040,{hiddenByShowDesktop:true})];
+    assert(!windows[0].meta_window.minimized,'fixture must not be minimized');
+    d._syncInputRegion();assert(tracked.size===1,'desklet stayed inert after Show Desktop');
+    // An open menu stays on screen, but Muffin answers for it as for any window.
+    windows.push(windowAt(500,300,200,300,{menu:true,sticky:true,hiddenByShowDesktop:true}));
+    d._syncInputRegion();assert(tracked.size===0,'menu opened over the desklet lost its input');
+    windows=[win];d._syncInputRegion();assert(tracked.size===0,'restored window lost its input');
 });
 test('desktop and dock layers do not disable the desklet',()=>{
     const d=desklet();windows=[windowAt(0,0,1920,1080,{type:1}),windowAt(100,100,500,400,{type:2})];
